@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Lesser General Public
 # License along with this library; if not, see <http://www.gnu.org/licenses/>.
 
-
+import itertools
 import re
 import os
 from pathlib import Path
@@ -37,9 +37,11 @@ SOURCE_TYPE_EXTS_MAP = {
     'mmx': ['c'],
     'shlib': ['c'],
     'slib': ['c'],
+    'cuda': ['cu'],
 }
 SOURCE_TYPE_DOUBLE_EXTS_MAP = {
-    'metallib.o': ['metal']
+    'metallib.o': ['metal'],
+    'ptx.o': ['cu']
 }
 SOURCE_TYPE_DIRS = {'test-prog': 'tests'}
 
@@ -87,21 +89,21 @@ def make_to_meson(path):
 
             if accumulate:
                 ofiles = l
-            elif m := re.match('OBJS-\$\((?P<neg>!?)(?:CONFIG|HAVE)_(?P<label>[^\)]+)\)\s*\+=\s*(?P<files>.+)', l):
+            elif m := re.match(r'OBJS-\$\((?P<neg>!?)(?:CONFIG|HAVE)_(?P<label>[^\)]+)\)\s*\+=\s*(?P<files>.+)', l):
                 label = m.group('label')
                 if m.group('neg'):
                     label = '!' + label
                 ofiles = m.group('files')
-                source_type = 'c' # arguable ^^
-            elif re.match('OBJS-.*HAVE.*\+\=.*', l):
+                source_type = 'c'  # arguable ^^
+            elif re.match(r'OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'c'
-            elif re.match('OBJS-(ffmpeg|ffplay)\s+\+\=.*', l):
+            elif re.match(r'OBJS-(ffmpeg|ffplay)\s+\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('OBJS-')[1]
                 source_type = 'c' # arguable ^^
-            elif re.match('DNN-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'DNN-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'c'  # arguable too ^^
@@ -113,7 +115,7 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'c'
-            elif re.match('X86ASM-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'X86ASM-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'asm'
@@ -121,11 +123,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'asm'
-            elif re.match('STLIBOBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'STLIBOBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'slib'
-            elif re.match('SHLIBOBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'SHLIBOBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'shlib'
@@ -137,15 +139,15 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'shlib'
-            elif re.match('TLS-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'TLS-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
-                source_type = 'c' # arguable ^^
-            elif re.match('MMX-OBJS-.*CONFIG.*\+\=.*', l):
+                source_type = 'c'  # arguable ^^
+            elif re.match(r'MMX-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'mmx'
-            elif re.match('MMX-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'MMX-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'mmx'
@@ -153,11 +155,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'mmx'
-            elif re.match('ARMV5TE-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'ARMV5TE-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'armv5te'
-            elif re.match('ARMV5TE-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'ARMV5TE-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'armv5te'
@@ -165,11 +167,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'armv5te'
-            elif re.match('ARMV6-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'ARMV6-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'armv6'
-            elif re.match('ARMV6-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'ARMV6-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'armv6'
@@ -177,11 +179,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'armv6'
-            elif re.match('ARMV8-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'ARMV8-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'armv8'
-            elif re.match('ARMV8-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'ARMV8-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'armv8'
@@ -189,11 +191,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'armv8'
-            elif re.match('VFP-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'VFP-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'vfp'
-            elif re.match('VFP-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'VFP-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'vfp'
@@ -201,11 +203,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'vfp'
-            elif re.match('NEON-OBJS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'NEON-OBJS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'neon'
-            elif re.match('NEON-OBJS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'NEON-OBJS-.*HAVE.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'neon'
@@ -213,11 +215,11 @@ def make_to_meson(path):
                 label = ''
                 ofiles = l.split('=')[1]
                 source_type = 'neon'
-            elif re.match('TESTPROGS-.*CONFIG.*\+\=.*', l):
+            elif re.match(r'TESTPROGS-.*CONFIG.*\+\=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('CONFIG_')[1].rstrip(' )')
                 source_type = 'test-prog'
-            elif re.match('TESTPROGS-.*HAVE.*\+\=.*', l):
+            elif re.match(r'TESTPROGS-.*HAVE.*\+=.*', l):
                 label, ofiles = l.split('+=')
                 label = label.split('HAVE_')[1].rstrip(' )')
                 source_type = 'test-prog'
@@ -235,12 +237,13 @@ def make_to_meson(path):
             accumulate = ofiles.endswith('\\')
             ofiles = ofiles.strip('\\')
             ofiles = ofiles.split()
-            exts = SOURCE_TYPE_EXTS_MAP[source_type]
             ifiles = []
             for ofile in ofiles:
                 basename = ofile.split('.')
                 if len(basename) > 2:
                     exts = SOURCE_TYPE_DOUBLE_EXTS_MAP.get('.'.join(basename[1:]), [])
+                else:
+                    exts = SOURCE_TYPE_EXTS_MAP[source_type]
                 fname = basename[0]
                 for ext in exts:
                     tmpf = fname + '.' + ext
@@ -303,8 +306,19 @@ def make_to_meson(path):
 
     f = io.StringIO()
 
+    c_source_maps = defaultdict(list)
+    cuda_source_maps = defaultdict(list)
+    for k, v in source_maps['c'].items():
+        def is_cu(f):
+            return f.endswith('.cu')
+        for k2, v2 in itertools.groupby(sorted(v, key=is_cu), is_cu):
+            if k2:
+                cuda_source_maps[k].extend(list(v2))
+            else:
+                c_source_maps[k].extend(list(v2))
+
     source_types = (
-        ('', source_maps['c']),
+        ('', c_source_maps),
         ('x86asm_', source_maps['asm']),
         ('armv5te_', source_maps['armv5te']),
         ('armv6_', source_maps['armv6']),
@@ -313,10 +327,14 @@ def make_to_meson(path):
         ('vfp_', source_maps['vfp']),
         ('mmx_', source_maps['mmx']),
         ('shlib_', source_maps['shlib']),
-        ('slib_', source_maps['slib'])
+        ('slib_', source_maps['slib']),
+        ('cuda_', cuda_source_maps),
     )
 
     for source_type, map_ in source_types:
+        if all(len(fs) == 0 for fs in map_.values()):
+            continue
+
         default_sources = map_.pop('', [])
 
         if default_sources:
@@ -339,13 +357,18 @@ def make_to_meson(path):
                 add_source(f, source, prefix='  ', suffix=',\n')
             f.write(')\n\n')
 
+        if len(map_) == 0:
+            continue  # No more entries to fill
+
         f.write('%soptional_sources = {\n' % '_'.join((path.replace('/', '_'), source_type)))
         for label in sorted (map_):
+            l = len (map_[label])
+            if l == 0:
+                continue
             if label in skipped:
                 f.write("  # '%s' : files(" % label.lower())
             else:
                 f.write("  '%s' : files(" % label.lower())
-            l = len (map_[label])
             for i, source in enumerate(map_[label]):
                 if '$' in source:
                     print ('Warning: skipping %s' % source)
@@ -371,18 +394,22 @@ def make_to_meson(path):
             f.write("  ['%s', files('tests/%s')],\n" % (testname, basename))
         f.write(']\n\n')
 
-    f.write('%s_optional_tests = {\n' % path.replace('/', '_'))
-    for label in sorted (test_source_map):
-        f.write("  '%s' : [\n" % label.lower())
-        for source in test_source_map[label]:
-            if '$' in source:
-                print ('Warning: skipping %s' % source)
+    if test_source_map:
+        f.write('%s_optional_tests = {\n' % path.replace('/', '_'))
+        for label in sorted (test_source_map):
+            test_sources = test_source_map[label]
+            if len(test_sources) == 0:
                 continue
-            basename = os.path.basename(source)
-            testname = os.path.splitext(basename)[0]
-            f.write("    ['%s', files('tests/%s')],\n" % (testname, basename))
-        f.write('  ],\n')
-    f.write('}\n\n')
+            f.write("  '%s' : [\n" % label.lower())
+            for source in test_sources:
+                if '$' in source:
+                    print ('Warning: skipping %s' % source)
+                    continue
+                basename = os.path.basename(source)
+                testname = os.path.splitext(basename)[0]
+                f.write("    ['%s', files('tests/%s')],\n" % (testname, basename))
+            f.write('  ],\n')
+        f.write('}\n\n')
 
     if languages_map:
         f.write('languages_map += {\n')
